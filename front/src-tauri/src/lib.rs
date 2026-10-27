@@ -58,13 +58,12 @@ fn play_move(state: State<SharedSession>, coord: Coord) -> GameState {
 }
 
 #[tauri::command]
-fn undo(state: State<SharedSession>) ->  GameState {
+fn undo(state: State<SharedSession>) -> GameState {
     let mut session = state.lock().unwrap();
     session.game.undo();
     session.status = GameStatus::Playing;
     session.state()
 }
-
 
 // L'IA n'existe pas encore : ces deux commandes répondent par une erreur claire.
 #[tauri::command]

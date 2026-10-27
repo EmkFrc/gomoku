@@ -1,9 +1,10 @@
 use crate::board::*;
-use crate::game::Game;
 use crate::eval::evaluate;
+use crate::game::Game;
 
 pub const INF: i32 = 1_000_000_000;
 
+pub const WIN: i32 = 1_000_000;
 
 fn detect_proxi_cell(x: usize, y: usize, game: &Game) -> bool {
     for dy in -2..=2 {
@@ -42,41 +43,85 @@ pub fn candidates(game: &Game) -> Vec<Pos> {
     moves
 }
 
+pub fn maxi(game: &mut Game, depth: i32, ai: Stone, mut alpha: i32, beta: i32) -> i32 {
+    game.nodes += 1;
 
-// Tour de l'IA : elle essaie chaque coup et garde la note la plus HAUTE.
-// `ai` = la couleur pour laquelle on cherche ; elle ne change pas en descendant.
-pub fn maxi(game: &mut Game, depth: i32, ai: Stone) -> i32 {
-    if depth == 0 {
+    if depth <= 0 {
         return evaluate(game, ai);
     }
     let mut max: i32 = -INF;
 
     for (x, y) in candidates(game) {
-        game.play(x, y);
-        let score: i32 = mini(game, depth - 1, ai);
+        let score = match game.play(x, y) {
+            Some(w) if w == ai => WIN + depth,
+            Some(_) => -WIN - depth,
+            None => mini(game, depth - 1, ai, alpha, beta),
+        };
+
         game.undo();
         if score > max {
             max = score;
+        }
+        if alpha < max {
+            alpha = max;
+        }
+        if alpha >= beta {
+            break;
         }
     }
     max
 }
 
-// Tour de l'adversaire : il essaie chaque coup et garde la note la plus BASSE.
-// La note reste du point de vue de l'IA : pas de signe moins devant evaluate.
-fn mini(game: &mut Game, depth: i32, ai: Stone) -> i32 {
-    if depth == 0 {
+pub fn mini(game: &mut Game, depth: i32, ai: Stone, alpha: i32, mut beta: i32) -> i32 {
+    game.nodes += 1;
+
+    if depth <= 0 {
         return evaluate(game, ai);
     }
     let mut min: i32 = INF;
 
     for (x, y) in candidates(game) {
-        game.play(x, y);
-        let score: i32 = maxi(game, depth - 1, ai);
+        let score = match game.play(x, y) {
+            Some(w) if w == ai => WIN + depth,
+            Some(_) => -WIN - depth,
+            None => maxi(game, depth - 1, ai, alpha, beta),
+        };
+
         game.undo();
         if score < min {
             min = score;
         }
+        if beta > min {
+            beta = min;
+        }
+        if beta <= alpha {
+            break;
+        }
     }
     min
+}
+
+pub fn best_move(game: &mut Game, depth: i32) -> Option<Pos> {
+    let mut best_score = -INF;
+    let mut best: Option<Pos> = None;
+    let ai = game.turn;
+    game.nodes = 1;
+    let mut alpha = -INF;
+
+    for (x, y) in candidates(game) {
+        let score = match game.play(x, y) {
+            Some(w) if w == ai => WIN + depth,
+            Some(_) => -WIN - depth,
+            None => mini(game, depth - 1, ai, alpha, INF),
+        };
+        game.undo();
+        if score > best_score {
+            best_score = score;
+            best = Some((x, y));
+        }
+        if best_score > alpha {
+            alpha = best_score;
+        }
+    }
+    best
 }

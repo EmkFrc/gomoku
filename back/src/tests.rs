@@ -675,7 +675,10 @@ mod chapitre_11_candidats {
     fn une_pierre_au_centre_donne_24_cases() {
         let c = candidates(&game(&[(9, 9)], &[]));
         assert_eq!(c.len(), 24);
-        assert!(c.iter().all(|&(x, y)| x.abs_diff(9) <= 2 && y.abs_diff(9) <= 2));
+        assert!(
+            c.iter()
+                .all(|&(x, y)| x.abs_diff(9) <= 2 && y.abs_diff(9) <= 2)
+        );
         assert!(!c.contains(&(9, 9)));
     }
 
@@ -698,7 +701,11 @@ mod chapitre_11_candidats {
     #[test]
     fn jamais_de_case_occupee() {
         let g = game(&[(9, 9), (10, 10)], &[(9, 10), (10, 9)]);
-        assert!(candidates(&g).iter().all(|&(x, y)| g.board[y][x] == Cell::Empty));
+        assert!(
+            candidates(&g)
+                .iter()
+                .all(|&(x, y)| g.board[y][x] == Cell::Empty)
+        );
     }
 
     #[test]
@@ -749,24 +756,255 @@ mod chapitre_13_minmax {
     #[test]
     fn profondeur_0_renvoie_evaluate() {
         let mut g = capture_possible();
-        assert_eq!(maxi(&mut g, 0, Stone::Black), evaluate(&g, Stone::Black));
+        assert_eq!(
+            maxi(&mut g, 0, Stone::Black, -INF, INF),
+            evaluate(&g, Stone::Black)
+        );
     }
 
     #[test]
     fn profondeur_1_trouve_la_capture() {
         let mut g = capture_possible();
         // meilleur coup = capturer 2 pierres : evaluate provisoire = 2 * 100
-        assert_eq!(maxi(&mut g, 1, Stone::Black), 200);
+        assert_eq!(maxi(&mut g, 1, Stone::Black, -INF, INF), 200);
     }
 
     #[test]
     fn la_recherche_ne_laisse_aucune_trace() {
         let mut g = capture_possible();
         let (board, turn, history) = (g.board, g.turn, g.history.len());
-        maxi(&mut g, 2, Stone::Black);
+        maxi(&mut g, 2, Stone::Black, -INF, INF);
         assert!(g.board == board);
         assert!(g.turn == turn);
         assert_eq!(g.history.len(), history);
         assert_eq!((g.captured_black, g.captured_white), (0, 0));
+    }
+
+    // Les noirs viennent d'aligner 5 en (3..7, 5), mais les blancs peuvent casser la ligne
+    // en capturant (4,5)(4,6) avec un coup en (4,4). Tout autre coup blanc perd.
+    fn cinq_cassable() -> Game {
+        let mut b = row(3..7, 5);
+        b.push((4, 6));
+        let mut g = game(&b, &[(4, 7)]);
+        assert_eq!(g.play(7, 5), None);
+        g
+    }
+
+    #[test]
+    fn un_coup_perdant_ne_cache_pas_le_coup_qui_sauve() {
+        let mut g = cinq_cassable();
+        // casser la ligne = capturer 2 pierres : evaluate provisoire = 200
+        assert_eq!(maxi(&mut g, 1, Stone::White, -INF, INF), 200);
+    }
+
+    #[test]
+    fn victoire_immediate_preferee_a_une_victoire_lointaine() {
+        // noirs : 4 alignés, le 5e en (7, 5) gagne tout de suite
+        let mut g = game(
+            &[(3, 5), (4, 5), (5, 5), (6, 5)],
+            &[(0, 18), (2, 18), (4, 18), (6, 18)],
+        );
+        assert_eq!(maxi(&mut g, 3, Stone::Black, -INF, INF), WIN + 3);
+    }
+
+    #[test]
+    fn coup_gagnant_ne_laisse_aucune_trace() {
+        let mut g = game(
+            &[(3, 5), (4, 5), (5, 5), (6, 5)],
+            &[(0, 18), (2, 18), (4, 18), (6, 18)],
+        );
+        let (board, turn, history) = (g.board, g.turn, g.history.len());
+        maxi(&mut g, 2, Stone::Black, -INF, INF);
+        assert!(g.board == board);
+        assert!(g.turn == turn);
+        assert_eq!(g.history.len(), history);
+    }
+
+    #[test]
+    fn mini_note_la_defaite_de_l_ia() {
+        // les noirs (adversaire de l'IA blanche) gagnent en (7, 5) : mini doit le voir
+        let mut g = game(
+            &[(3, 5), (4, 5), (5, 5), (6, 5)],
+            &[(0, 18), (2, 18), (4, 18), (6, 18)],
+        );
+        assert_eq!(mini(&mut g, 3, Stone::White, -INF, INF), -WIN - 3);
+    }
+}
+
+mod chapitre_14_best_move {
+    use super::*;
+
+    #[test]
+    fn plateau_vide_on_joue_au_centre() {
+        assert_eq!(best_move(&mut Game::new(), 2), Some((9, 9)));
+    }
+
+    #[test]
+    fn gagne_en_un_coup() {
+        // noirs : 4 alignés en (3..7, 5) ; le 5e en (2, 5) ou (7, 5) gagne
+        let mut g = game(&row(3..7, 5), &[(0, 18), (2, 18), (4, 18), (6, 18)]);
+        let m = best_move(&mut g, 2);
+        assert!(
+            m == Some((2, 5)) || m == Some((7, 5)),
+            "coup joué : {:?}",
+            m
+        );
+    }
+
+    #[test]
+    fn bloque_un_quatre_ferme() {
+        // blancs : 4 alignés en (3..7, 5), bout gauche déjà bloqué par un noir en (2, 5)
+        // seule case gagnante pour les blancs : (7, 5) ; les noirs doivent la prendre
+        let mut g = game(&[(2, 5)], &row(3..7, 5));
+        assert_eq!(best_move(&mut g, 2), Some((7, 5)));
+    }
+
+    #[test]
+    fn prend_une_paire_a_capturer() {
+        let mut g = game(&[(3, 3), (9, 9)], &[(4, 3), (5, 3), (10, 10)]);
+        assert_eq!(best_move(&mut g, 1), Some((6, 3)));
+    }
+
+    #[test]
+    fn aucun_coup_possible_renvoie_none() {
+        let mut g = Game::new();
+        g.board = [[Cell::Black; SIZE]; SIZE];
+        assert_eq!(best_move(&mut g, 2), None);
+    }
+
+    #[test]
+    fn la_recherche_ne_laisse_aucune_trace() {
+        let mut g = game(&[(3, 3), (9, 9)], &[(4, 3), (5, 3), (10, 10)]);
+        let (board, turn, history) = (g.board, g.turn, g.history.len());
+        best_move(&mut g, 2);
+        assert!(g.board == board);
+        assert!(g.turn == turn);
+        assert_eq!(g.history.len(), history);
+        assert_eq!((g.captured_black, g.captured_white), (0, 0));
+    }
+
+    #[test]
+    fn meme_position_meme_coup() {
+        let mut g = game(&[(3, 3), (9, 9)], &[(4, 3), (5, 3), (10, 10)]);
+        assert_eq!(best_move(&mut g, 2), best_move(&mut g, 2));
+    }
+}
+
+mod chapitre_15_alpha_beta {
+    use super::*;
+    use crate::eval::evaluate;
+
+    // Min-Max pur (sans coupure), gardé ici comme référence. `n` compte les noeuds
+    // comme le fait `game.nodes` : un par appel, racine comprise.
+    fn mx(g: &mut Game, d: i32, ai: Stone, n: &mut i64) -> i32 {
+        *n += 1;
+        if d <= 0 {
+            return evaluate(g, ai);
+        }
+        let mut best = -INF;
+        for (x, y) in candidates(g) {
+            let s = match g.play(x, y) {
+                Some(w) if w == ai => WIN + d,
+                Some(_) => -WIN - d,
+                None => mn(g, d - 1, ai, n),
+            };
+            g.undo();
+            best = best.max(s);
+        }
+        best
+    }
+
+    fn mn(g: &mut Game, d: i32, ai: Stone, n: &mut i64) -> i32 {
+        *n += 1;
+        if d <= 0 {
+            return evaluate(g, ai);
+        }
+        let mut best = INF;
+        for (x, y) in candidates(g) {
+            let s = match g.play(x, y) {
+                Some(w) if w == ai => WIN + d,
+                Some(_) => -WIN - d,
+                None => mx(g, d - 1, ai, n),
+            };
+            g.undo();
+            best = best.min(s);
+        }
+        best
+    }
+
+    fn plain_best_move(g: &mut Game, d: i32) -> (Option<Pos>, i64) {
+        let ai = g.turn;
+        let mut n = 1;
+        let mut best_score = -INF;
+        let mut best = None;
+        for (x, y) in candidates(g) {
+            let s = match g.play(x, y) {
+                Some(w) if w == ai => WIN + d,
+                Some(_) => -WIN - d,
+                None => mn(g, d - 1, ai, &mut n),
+            };
+            g.undo();
+            if s > best_score {
+                best_score = s;
+                best = Some((x, y));
+            }
+        }
+        (best, n)
+    }
+
+    fn positions() -> Vec<Game> {
+        vec![
+            game(&[(3, 3), (9, 9)], &[(4, 3), (5, 3), (10, 10)]),
+            game(&[(9, 9), (10, 9), (11, 9)], &[(9, 10), (10, 10)]),
+            game(&[(5, 5), (6, 6), (7, 8)], &[(6, 5), (7, 7), (8, 8), (4, 4)]),
+        ]
+    }
+
+    #[test]
+    fn meme_coup_que_min_max() {
+        for depth in 1..=2 {
+            for mut g in positions() {
+                let (attendu, _) = plain_best_move(&mut g, depth);
+                assert_eq!(best_move(&mut g, depth), attendu);
+            }
+        }
+    }
+
+    #[test]
+    fn meme_coup_que_min_max_profondeur_3() {
+        let mut g = positions().remove(0);
+        let (attendu, _) = plain_best_move(&mut g, 3);
+        assert_eq!(best_move(&mut g, 3), attendu);
+    }
+
+    #[test]
+    fn profondeur_1_aucune_coupure() {
+        for mut g in positions() {
+            let (_, plain_nodes) = plain_best_move(&mut g, 1);
+            best_move(&mut g, 1);
+            assert_eq!(g.nodes, plain_nodes);
+        }
+    }
+
+    #[test]
+    fn moins_de_noeuds_que_min_max() {
+        for mut g in positions() {
+            let (_, plain_nodes) = plain_best_move(&mut g, 2);
+            best_move(&mut g, 2);
+            println!(
+                "profondeur 2 : Min-Max {} noeuds, alpha-bêta {}",
+                plain_nodes, g.nodes
+            );
+            assert!(g.nodes * 5 < plain_nodes);
+        }
+    }
+
+    #[test]
+    fn le_compteur_repart_de_1_a_chaque_recherche() {
+        let mut g = positions().remove(0);
+        best_move(&mut g, 2);
+        let premier = g.nodes;
+        best_move(&mut g, 2);
+        assert_eq!(g.nodes, premier);
     }
 }

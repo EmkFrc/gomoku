@@ -6,10 +6,12 @@ Chaque phase dit **quoi faire**, **sur quoi se renseigner** et **comment savoir 
 ## Où on en est
 
 - [x] Règles complètes dans `back/` : captures, victoire à 10 pierres, ligne cassable, double-trois
-- [x] 70 tests moteur (`cd back && cargo test`) et 5 tests du passe-plat (`cd front/src-tauri && cargo test`)
+- [x] 92 tests moteur (`cd back && cargo test`) et 5 tests du passe-plat (`cd front/src-tauri && cargo test`)
 - [x] Interface branchée sur le moteur Rust en mode local (`cd front && pnpm tauri dev`)
 - [x] Coups candidats : `candidates()` dans `back/src/minmax.rs`
 - [x] `evaluate()` **provisoire** dans `back/src/eval.rs` (signature définitive, contenu à écrire en dernier)
+- [x] Min-Max, compteur de nœuds et alpha-bêta (`maxi`, `mini`, `best_move`) : même coup que Min-Max, ×25 à ×34 moins de nœuds
+- [ ] Moteur de recherche complet (temps, tri des coups, table de transposition), duel IA contre IA, branchement Tauri
 - [ ] IA (obligatoire, y compris pour la suggestion de coup en mode local)
 
 **Stratégie retenue : la machine d'abord, le cerveau ensuite.** On construit toute la recherche
@@ -48,6 +50,7 @@ L'IA va jouer et annuler des millions de coups : le moteur doit être rapide et 
 
 - [x] **Coups candidats** : cases vides, à 2 cases max d'une pierre, et légales (`candidates`)
 - [x] **`evaluate` provisoire** avec sa signature définitive : `fn evaluate(game: &Game, ai: Stone) -> i32`
+- [x] **Compteur de nœuds** (`game.nodes`)
 - [ ] **Mesurer** : combien de `play` + `undo` par seconde ? combien de candidats en milieu de partie ?
 
 **Se renseigner :**
@@ -62,17 +65,21 @@ L'IA va jouer et annuler des millions de coups : le moteur doit être rapide et 
 Une victoire, une défaite ou un nul ne passent pas par `evaluate` : c'est `play` qui les annonce.
 La recherche se teste donc **sans vraie heuristique**.
 
-- [ ] `maxi` / `mini` avec `game.play` → appel récursif → `game.undo`
-- [ ] **Fins de partie** : si `play` renvoie un gagnant, on renvoie victoire/défaite sans descendre plus bas
-- [ ] **Gagner vite, perdre lentement** : la note de victoire dépend de la profondeur
-- [ ] **Aucun coup possible** (plateau plein) : nul, note 0
-- [ ] **Meilleur coup à la racine** (pas seulement la note) et **compteur de nœuds**
-- [ ] **Alpha-bêta** : même coup et même note que Min-Max, beaucoup moins de nœuds
+- [x] `maxi` / `mini` avec `game.play` → appel récursif → `game.undo`
+- [x] **Fins de partie** : si `play` renvoie un gagnant, on renvoie victoire/défaite sans descendre plus bas
+- [x] **Gagner vite, perdre lentement** : la note de victoire dépend de la profondeur
+- [x] **Aucun coup possible** (plateau plein) : `best_move` renvoie `None`
+- [x] **Profondeur invalide** (0 ou négative) : `depth <= 0` arrête la récursion
+- [x] **Meilleur coup à la racine** (pas seulement la note) et **compteur de nœuds**
+- [x] **Alpha-bêta** : même coup que Min-Max, beaucoup moins de nœuds (chapitre 15 des tests)
+- [ ] Retirer les 2 `mut` inutiles (`beta` dans `maxi`, `alpha` dans `mini`)
 
 **Se renseigner :**
 - chessprogramming.org : *Minimax*, *Negamax*, *Alpha-Beta*, *Mate score*
 - Convention de signe d'`evaluate` (point de vue de l'IA → **pas** de `-` dans `mini`)
 - Piège Rust : pas de `i32::MIN` comme « moins l'infini » (`-i32::MIN` déborde) → `INF = 1_000_000_000`
+
+**Mesuré (evaluate provisoire) :** profondeur 2 → ×25 ; profondeur 3 → ×34. Gain gonflé par les égalités de l'heuristique provisoire : à remesurer en phase 6.
 
 **Fini quand :** à profondeur 2–3 et même avec `evaluate` vide, l'IA gagne en 1 coup, bloque un quatre,
 gagne par la 5e paire, préfère la victoire la plus rapide ; alpha-bêta choisit le même coup que Min-Max.

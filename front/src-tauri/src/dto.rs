@@ -272,14 +272,23 @@ mod tests {
             assert!(game.is_valid_move(x, y), "coup {} refusé", m);
             game.play(x, y);
         }
-        serde_json::to_value(snapshot(&game, &GameConfig::default(), &GameStatus::Playing)).unwrap()
+        serde_json::to_value(snapshot(
+            &game,
+            &GameConfig::default(),
+            &GameStatus::Playing,
+        ))
+        .unwrap()
     }
 
     #[test]
     fn test_1_k10_est_interdit() {
         let v = after(&["G13", "A1", "H12", "C1", "L10", "E1", "M10", "G1"]);
         assert_eq!(v["turn"], json!("black"));
-        assert_eq!(v["forbidden"], json!([{"x":9,"y":9}]), "K10 doit être la seule case interdite");
+        assert_eq!(
+            v["forbidden"],
+            json!([{"x":9,"y":9}]),
+            "K10 doit être la seule case interdite"
+        );
     }
 
     #[test]
@@ -290,7 +299,9 @@ mod tests {
 
     #[test]
     fn test_3_double_trois_avec_capture_autorise() {
-        let v = after(&["G13", "K9", "H12", "K8", "L10", "A1", "M10", "C1", "K7", "E1"]);
+        let v = after(&[
+            "G13", "K9", "H12", "K8", "L10", "A1", "M10", "C1", "K7", "E1",
+        ]);
         assert_eq!(v["forbidden"], json!([]));
     }
 
@@ -298,7 +309,17 @@ mod tests {
     fn la_photo_a_la_forme_attendue() {
         let mut game = Game::new();
         let mut winner = None;
-        for (x, y) in [(0, 0), (0, 5), (1, 0), (0, 6), (2, 0), (0, 7), (3, 0), (0, 8), (4, 0)] {
+        for (x, y) in [
+            (0, 0),
+            (0, 5),
+            (1, 0),
+            (0, 6),
+            (2, 0),
+            (0, 7),
+            (3, 0),
+            (0, 8),
+            (4, 0),
+        ] {
             winner = game.play(x, y);
         }
         let status = status_of(&game, winner);
@@ -309,8 +330,14 @@ mod tests {
         assert_eq!(v["board"][9][9], json!(null));
         assert_eq!(v["turn"], json!("black"));
         assert_eq!(v["moves"].as_array().unwrap().len(), 9);
-        assert_eq!(v["moves"][0], json!({"index":1,"coord":{"x":0,"y":0},"stone":"black","captures":[],"notation":"A19"}));
-        assert_eq!(v["players"]["black"], json!({"name":"Lin","stone":"black","capturedPairs":0,"isAi":false}));
+        assert_eq!(
+            v["moves"][0],
+            json!({"index":1,"coord":{"x":0,"y":0},"stone":"black","captures":[],"notation":"A19"})
+        );
+        assert_eq!(
+            v["players"]["black"],
+            json!({"name":"Lin","stone":"black","capturedPairs":0,"isAi":false})
+        );
         assert_eq!(v["status"]["kind"], json!("won"));
         assert_eq!(v["status"]["winner"], json!("black"));
         assert_eq!(v["status"]["reason"], json!("five"));

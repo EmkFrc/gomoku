@@ -16,6 +16,13 @@ pub struct Game {
     pub history: Vec<Move>,
     pub captured_black: usize, // pierres blanches capturées par les noirs
     pub captured_white: usize, // pierres noires capturées par les blancs
+    pub nodes: i64,
+}
+
+impl Default for Game {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Game {
@@ -26,6 +33,7 @@ impl Game {
             history: Vec::new(),
             captured_black: 0,
             captured_white: 0,
+            nodes: 0,
         }
     }
 

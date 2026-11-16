@@ -836,14 +836,14 @@ mod chapitre_14_best_move {
 
     #[test]
     fn plateau_vide_on_joue_au_centre() {
-        assert_eq!(best_move(&mut Game::new(), 2), Some((9, 9)));
+        assert_eq!(best_move(&mut Game::new(), 2).mv, Some((9, 9)));
     }
 
     #[test]
     fn gagne_en_un_coup() {
         // noirs : 4 alignés en (3..7, 5) ; le 5e en (2, 5) ou (7, 5) gagne
         let mut g = game(&row(3..7, 5), &[(0, 18), (2, 18), (4, 18), (6, 18)]);
-        let m = best_move(&mut g, 2);
+        let m = best_move(&mut g, 2).mv;
         assert!(
             m == Some((2, 5)) || m == Some((7, 5)),
             "coup joué : {:?}",
@@ -856,20 +856,20 @@ mod chapitre_14_best_move {
         // blancs : 4 alignés en (3..7, 5), bout gauche déjà bloqué par un noir en (2, 5)
         // seule case gagnante pour les blancs : (7, 5) ; les noirs doivent la prendre
         let mut g = game(&[(2, 5)], &row(3..7, 5));
-        assert_eq!(best_move(&mut g, 2), Some((7, 5)));
+        assert_eq!(best_move(&mut g, 2).mv, Some((7, 5)));
     }
 
     #[test]
     fn prend_une_paire_a_capturer() {
         let mut g = game(&[(3, 3), (9, 9)], &[(4, 3), (5, 3), (10, 10)]);
-        assert_eq!(best_move(&mut g, 1), Some((6, 3)));
+        assert_eq!(best_move(&mut g, 1).mv, Some((6, 3)));
     }
 
     #[test]
     fn aucun_coup_possible_renvoie_none() {
         let mut g = Game::new();
         g.board = [[Cell::Black; SIZE]; SIZE];
-        assert_eq!(best_move(&mut g, 2), None);
+        assert_eq!(best_move(&mut g, 2).mv, None);
     }
 
     #[test]
@@ -884,9 +884,30 @@ mod chapitre_14_best_move {
     }
 
     #[test]
+    fn la_fiche_est_remplie() {
+        let mut g = game(&[(3, 3), (9, 9)], &[(4, 3), (5, 3), (10, 10)]);
+        let r = best_move(&mut g, 2);
+        assert_eq!(r.mv, Some((6, 3)));
+        assert_eq!(r.depth, 2);
+        assert!(r.nodes > 1);
+        assert_eq!(r.nodes, g.nodes);
+        assert!(r.score > 0);
+        assert!(r.elapsed > std::time::Duration::ZERO);
+    }
+
+    #[test]
+    fn la_fiche_sans_coup_possible() {
+        let mut g = Game::new();
+        g.board = [[Cell::Black; SIZE]; SIZE];
+        let r = best_move(&mut g, 2);
+        assert_eq!(r.mv, None);
+        assert_eq!(r.nodes, 1);
+    }
+
+    #[test]
     fn meme_position_meme_coup() {
         let mut g = game(&[(3, 3), (9, 9)], &[(4, 3), (5, 3), (10, 10)]);
-        assert_eq!(best_move(&mut g, 2), best_move(&mut g, 2));
+        assert_eq!(best_move(&mut g, 2).mv, best_move(&mut g, 2).mv);
     }
 }
 
@@ -965,7 +986,7 @@ mod chapitre_15_alpha_beta {
         for depth in 1..=2 {
             for mut g in positions() {
                 let (attendu, _) = plain_best_move(&mut g, depth);
-                assert_eq!(best_move(&mut g, depth), attendu);
+                assert_eq!(best_move(&mut g, depth).mv, attendu);
             }
         }
     }
@@ -974,7 +995,7 @@ mod chapitre_15_alpha_beta {
     fn meme_coup_que_min_max_profondeur_3() {
         let mut g = positions().remove(0);
         let (attendu, _) = plain_best_move(&mut g, 3);
-        assert_eq!(best_move(&mut g, 3), attendu);
+        assert_eq!(best_move(&mut g, 3).mv, attendu);
     }
 
     #[test]

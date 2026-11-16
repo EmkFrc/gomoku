@@ -1,6 +1,16 @@
 use crate::board::*;
 use crate::eval::evaluate;
 use crate::game::Game;
+use std::time::{Duration, Instant};
+
+#[derive(Debug)]
+pub struct SearchResult {
+    pub mv: Option<Pos>,
+    pub score: i32,
+    pub depth: i32,
+    pub nodes: i64,
+    pub elapsed: Duration,
+}
 
 pub const INF: i32 = 1_000_000_000;
 
@@ -59,12 +69,9 @@ pub fn maxi(game: &mut Game, depth: i32, ai: Stone, mut alpha: i32, beta: i32) -
         };
 
         game.undo();
-        if score > max {
-            max = score;
-        }
-        if alpha < max {
-            alpha = max;
-        }
+
+        max = max.max(score);
+        alpha = alpha.max(max);
         if alpha >= beta {
             break;
         }
@@ -88,12 +95,9 @@ pub fn mini(game: &mut Game, depth: i32, ai: Stone, alpha: i32, mut beta: i32) -
         };
 
         game.undo();
-        if score < min {
-            min = score;
-        }
-        if beta > min {
-            beta = min;
-        }
+
+        min = min.min(score);
+        beta = beta.min(min);
         if beta <= alpha {
             break;
         }
@@ -101,7 +105,8 @@ pub fn mini(game: &mut Game, depth: i32, ai: Stone, alpha: i32, mut beta: i32) -
     min
 }
 
-pub fn best_move(game: &mut Game, depth: i32) -> Option<Pos> {
+pub fn best_move(game: &mut Game, depth: i32) -> SearchResult {
+    let start = Instant::now();
     let mut best_score = -INF;
     let mut best: Option<Pos> = None;
     let ai = game.turn;
@@ -123,5 +128,11 @@ pub fn best_move(game: &mut Game, depth: i32) -> Option<Pos> {
             alpha = best_score;
         }
     }
-    best
+    SearchResult {
+        mv: best,
+        score: best_score,
+        depth,
+        nodes: game.nodes,
+        elapsed: start.elapsed(),
+    }
 }

@@ -1,6 +1,7 @@
 use crate::board::*;
 use crate::eval::evaluate;
 use crate::game::Game;
+use crate::order::search_moves;
 use std::time::{Duration, Instant};
 
 #[derive(Debug)]
@@ -16,6 +17,9 @@ pub const INF: i32 = 1_000_000_000;
 
 pub const WIN: i32 = 1_000_000;
 
+pub const WIDTH: usize = 20;
+pub const ALL: usize = SIZE * SIZE;
+
 fn detect_proxi_cell(x: usize, y: usize, game: &Game) -> bool {
     for dy in -2..=2 {
         for dx in -2..=2 {
@@ -29,7 +33,7 @@ fn detect_proxi_cell(x: usize, y: usize, game: &Game) -> bool {
     false
 }
 
-pub fn candidates(game: &Game) -> Vec<Pos> {
+pub fn nearby_cells(game: &Game) -> Vec<Pos> {
     let mut moves = Vec::new();
 
     for y in 0..SIZE {
@@ -38,9 +42,6 @@ pub fn candidates(game: &Game) -> Vec<Pos> {
                 continue;
             }
             if !detect_proxi_cell(x, y, game) {
-                continue;
-            }
-            if !game.is_valid_move(x, y) {
                 continue;
             }
             moves.push((x, y));
@@ -53,22 +54,74 @@ pub fn candidates(game: &Game) -> Vec<Pos> {
     moves
 }
 
-pub fn maxi(game: &mut Game, depth: i32, ai: Stone, mut alpha: i32, beta: i32) -> i32 {
-    game.nodes += 1;
+pub fn candidates(game: &Game) -> Vec<Pos> {
+    nearby_cells(game)
+        .into_iter()
+        .filter(|&(x, y)| game.is_valid_move(x, y))
+        .collect()
+}
 
+pub struct Search {
+    pub nodes: i64,
+    pub width: usize,
+    deadline: Option<Instant>,
+    can_stop: bool,
+    pub stopped: bool,
+}
+
+impl Search {
+    pub fn new(width: usize, deadline: Option<Instant>) -> Search {
+        Search {
+            nodes: 0,
+            width,
+            deadline,
+            can_stop: true,
+            stopped: false,
+        }
+    }
+
+    fn visit(&mut self) -> bool {
+        self.nodes += 1;
+        if self.can_stop
+            && !self.stopped
+            && let Some(deadline) = self.deadline
+        {
+            self.stopped = Instant::now() >= deadline;
+        }
+        self.stopped
+    }
+}
+
+pub const MAX_DEPTH: i32 = 10;
+pub const TIME_LIMIT: Duration = Duration::from_millis(500);
+
+pub fn maxi(
+    game: &mut Game,
+    s: &mut Search,
+    depth: i32,
+    ai: Stone,
+    mut alpha: i32,
+    beta: i32,
+) -> i32 {
+    if s.visit() {
+        return 0;
+    }
     if depth <= 0 {
         return evaluate(game, ai);
     }
     let mut max: i32 = -INF;
 
-    for (x, y) in candidates(game) {
+    for (x, y) in search_moves(game, s.width) {
         let score = match game.play(x, y) {
             Some(w) if w == ai => WIN + depth,
             Some(_) => -WIN - depth,
-            None => mini(game, depth - 1, ai, alpha, beta),
+            None => mini(game, s, depth - 1, ai, alpha, beta),
         };
 
         game.undo();
+        if s.stopped {
+            return max;
+        }
 
         max = max.max(score);
         alpha = alpha.max(max);
@@ -79,22 +132,33 @@ pub fn maxi(game: &mut Game, depth: i32, ai: Stone, mut alpha: i32, beta: i32) -
     max
 }
 
-pub fn mini(game: &mut Game, depth: i32, ai: Stone, alpha: i32, mut beta: i32) -> i32 {
-    game.nodes += 1;
-
+pub fn mini(
+    game: &mut Game,
+    s: &mut Search,
+    depth: i32,
+    ai: Stone,
+    alpha: i32,
+    mut beta: i32,
+) -> i32 {
+    if s.visit() {
+        return 0;
+    }
     if depth <= 0 {
         return evaluate(game, ai);
     }
     let mut min: i32 = INF;
 
-    for (x, y) in candidates(game) {
+    for (x, y) in search_moves(game, s.width) {
         let score = match game.play(x, y) {
             Some(w) if w == ai => WIN + depth,
             Some(_) => -WIN - depth,
-            None => maxi(game, depth - 1, ai, alpha, beta),
+            None => maxi(game, s, depth - 1, ai, alpha, beta),
         };
 
         game.undo();
+        if s.stopped {
+            return min;
+        }
 
         min = min.min(score);
         beta = beta.min(min);
@@ -105,34 +169,76 @@ pub fn mini(game: &mut Game, depth: i32, ai: Stone, alpha: i32, mut beta: i32) -
     min
 }
 
-pub fn best_move(game: &mut Game, depth: i32) -> SearchResult {
-    let start = Instant::now();
-    let mut best_score = -INF;
-    let mut best: Option<Pos> = None;
+fn root(game: &mut Game, s: &mut Search, depth: i32, first: Option<Pos>) -> Option<(Pos, i32)> {
+    s.visit();
     let ai = game.turn;
-    game.nodes = 1;
-    let mut alpha = -INF;
+    let mut moves = search_moves(game, s.width);
+    if let Some(i) = first.and_then(|m| moves.iter().position(|&c| c == m)) {
+        let m = moves.remove(i);
+        moves.insert(0, m);
+    }
 
-    for (x, y) in candidates(game) {
+    let mut best: Option<(Pos, i32)> = None;
+    let mut alpha = -INF;
+    for (x, y) in moves {
         let score = match game.play(x, y) {
             Some(w) if w == ai => WIN + depth,
             Some(_) => -WIN - depth,
-            None => mini(game, depth - 1, ai, alpha, INF),
+            None => mini(game, s, depth - 1, ai, alpha, INF),
         };
         game.undo();
-        if score > best_score {
-            best_score = score;
-            best = Some((x, y));
+        if s.stopped {
+            return None;
         }
-        if best_score > alpha {
-            alpha = best_score;
+        if best.is_none_or(|(_, b)| score > b) {
+            best = Some(((x, y), score));
         }
+        alpha = alpha.max(score);
     }
+    best
+}
+
+pub fn best_move(game: &mut Game, depth: i32) -> SearchResult {
+    search(game, depth, WIDTH)
+}
+
+pub fn search(game: &mut Game, depth: i32, width: usize) -> SearchResult {
+    let start = Instant::now();
+    let mut s = Search::new(width, None);
+    let found = root(game, &mut s, depth, None);
     SearchResult {
-        mv: best,
-        score: best_score,
+        mv: found.map(|(m, _)| m),
+        score: found.map_or(-INF, |(_, v)| v),
         depth,
-        nodes: game.nodes,
+        nodes: s.nodes,
         elapsed: start.elapsed(),
     }
+}
+
+pub fn think(game: &mut Game, limit: Duration, max_depth: i32) -> SearchResult {
+    let start = Instant::now();
+    let mut s = Search::new(WIDTH, Some(start + limit));
+    let mut result = SearchResult {
+        mv: None,
+        score: -INF,
+        depth: 0,
+        nodes: 0,
+        elapsed: Duration::ZERO,
+    };
+
+    for depth in 1..=max_depth.max(1) {
+        s.can_stop = depth > 1;
+        let Some((mv, score)) = root(game, &mut s, depth, result.mv) else {
+            break;
+        };
+        result.mv = Some(mv);
+        result.score = score;
+        result.depth = depth;
+        if score >= WIN {
+            break;
+        }
+    }
+    result.nodes = s.nodes;
+    result.elapsed = start.elapsed();
+    result
 }

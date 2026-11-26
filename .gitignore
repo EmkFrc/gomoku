@@ -2,3 +2,11 @@ target/
 
 # macOS
 .DS_Store
+
+# Tout ce qui ne sert pas à exécuter le programme
+.claude/
+design/
+en.subject.pdf
+*.md
+front/.vscode/
+!/README.md

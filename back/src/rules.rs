@@ -1,11 +1,7 @@
-// Les règles, sous forme de fonctions sur un plateau : elles ne modifient rien.
-
 use crate::board::*;
 
 pub const CAPTURES_TO_WIN: usize = 10;
 
-// Alignements de 5 pierres ou plus passant par (x, y), chacun d'un bout à l'autre.
-// Une liste vide = pas d'alignement.
 pub fn find_lines(board: &Board, x: usize, y: usize) -> Vec<Line> {
     let cell = board[y][x];
     let mut lines = Vec::new();
@@ -26,7 +22,6 @@ pub fn find_lines(board: &Board, x: usize, y: usize) -> Vec<Line> {
     lines
 }
 
-// Paires de `opp` capturées par la pierre `me` posée en (x, y) : motif  me opp opp me.
 pub fn find_captures(board: &Board, x: usize, y: usize, me: Cell, opp: Cell) -> Vec<Pos> {
     let mut found = Vec::new();
     for (dx, dy) in DIRECTIONS {
@@ -43,7 +38,6 @@ pub fn find_captures(board: &Board, x: usize, y: usize, me: Cell, opp: Cell) -> 
     found
 }
 
-// `attacker` peut-il capturer au moins une paire de `victim`, n'importe où ?
 pub fn can_capture_any(board: &Board, attacker: Cell, victim: Cell) -> bool {
     for y in 0..SIZE {
         for x in 0..SIZE {
@@ -57,7 +51,6 @@ pub fn can_capture_any(board: &Board, attacker: Cell, victim: Cell) -> bool {
     false
 }
 
-// Reste-t-il un alignement de 5 de `owner` passant par une pierre de ces lignes ?
 pub fn lines_still_standing(board: &Board, lines: &[Line], owner: Cell) -> bool {
     lines
         .iter()
@@ -65,8 +58,6 @@ pub fn lines_still_standing(board: &Board, lines: &[Line], owner: Cell) -> bool 
         .any(|&(x, y)| board[y][x] == owner && !find_lines(board, x, y).is_empty())
 }
 
-// `attacker` peut-il, en un coup, capturer une paire qui casse TOUTES les lignes de `owner` ?
-// Une capture qui laisse encore 5 pierres alignées (bout d'une ligne de 6) ne casse rien.
 pub fn can_break_lines(board: &Board, lines: &[Line], owner: Cell, attacker: Cell) -> bool {
     for y in 0..SIZE {
         for x in 0..SIZE {
@@ -90,9 +81,6 @@ pub fn can_break_lines(board: &Board, lines: &[Line], owner: Cell, attacker: Cel
     false
 }
 
-// Nombre de directions où la pierre `me` en (x, y) forme un trois libre : en ajoutant
-// une seule pierre on obtient exactement 4 alignés avec les deux bouts vides.
-// `O . X X X . O` n'en est donc pas un : chaque quatre possible a un bout bloqué.
 pub fn count_free_threes(board: &Board, x: usize, y: usize, me: Cell) -> usize {
     let mut count = 0;
     for (dx, dy) in DIRECTIONS {

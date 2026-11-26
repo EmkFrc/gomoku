@@ -1,5 +1,3 @@
-// Partie dans le terminal : affichage et saisie. Aucune règle ici, tout passe par Game.
-
 use std::io;
 
 use crate::board::*;
@@ -26,7 +24,6 @@ fn board_frame(board: &Board) {
     }
 }
 
-// Analyse une ligne tapée : « x y » ou « return ». None si elle ne veut rien dire.
 pub fn parse_input(line: &str) -> Option<Input> {
     let parts: Vec<&str> = line.split_whitespace().collect();
     match parts[..] {
@@ -39,7 +36,7 @@ pub fn parse_input(line: &str) -> Option<Input> {
 fn read_move() -> Option<Input> {
     let mut input = String::new();
     match io::stdin().read_line(&mut input) {
-        Ok(0) | Err(_) => Some(Input::Quit), // entrée fermée (Ctrl+D) ou erreur
+        Ok(0) | Err(_) => Some(Input::Quit),
         Ok(_) => parse_input(&input),
     }
 }

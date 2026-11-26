@@ -1,5 +1,3 @@
-// Une partie : le plateau, le tour, l'historique et les compteurs de captures.
-
 use crate::board::*;
 use crate::rules::*;
 
@@ -14,9 +12,8 @@ pub struct Game {
     pub board: Board,
     pub turn: Stone,
     pub history: Vec<Move>,
-    pub captured_black: usize, // pierres blanches capturées par les noirs
-    pub captured_white: usize, // pierres noires capturées par les blancs
-    pub nodes: i64,
+    pub captured_black: usize,
+    pub captured_white: usize,
 }
 
 impl Default for Game {
@@ -33,11 +30,9 @@ impl Game {
             history: Vec::new(),
             captured_black: 0,
             captured_white: 0,
-            nodes: 0,
         }
     }
 
-    // pierres capturées PAR `stone`
     pub fn captured(&self, stone: Stone) -> usize {
         match stone {
             Stone::Black => self.captured_black,
@@ -52,7 +47,6 @@ impl Game {
         }
     }
 
-    // dans le plateau et vide
     pub fn is_free(&self, x: usize, y: usize) -> bool {
         x < SIZE && y < SIZE && self.board[y][x] == Cell::Empty
     }
@@ -61,7 +55,6 @@ impl Game {
         self.is_free(x, y) && !self.is_double_three(x, y)
     }
 
-    // double-trois interdit, sauf si le coup capture une paire
     pub fn is_double_three(&self, x: usize, y: usize) -> bool {
         let me = self.turn.cell();
         let mut b = self.board;
@@ -76,12 +69,10 @@ impl Game {
         self.board.iter().flatten().all(|&cell| cell != Cell::Empty)
     }
 
-    // Joue un coup supposé valide. Renvoie le gagnant si la partie est finie.
     pub fn play(&mut self, x: usize, y: usize) -> Option<Stone> {
         let player = self.turn;
         let (me, opp) = (player.cell(), player.other().cell());
 
-        // ligne laissée par l'adversaire au coup précédent (elle était cassable)
         let pending = match self.history.last() {
             Some(last) => find_lines(&self.board, last.x, last.y),
             None => Vec::new(),
@@ -100,17 +91,14 @@ impl Game {
             captures,
         });
 
-        // 1. victoire par capture (passe avant tout le reste)
         if self.captured(player) >= CAPTURES_TO_WIN {
             return Some(player);
         }
 
-        // 2. je n'ai pas cassé la ligne de l'adversaire : il gagne
         if !pending.is_empty() && lines_still_standing(&self.board, &pending, opp) {
             return Some(player.other());
         }
 
-        // 3. mon alignement gagne tout de suite si personne ne peut répondre
         let lines = find_lines(&self.board, x, y);
         if !lines.is_empty() {
             let breakable = can_break_lines(&self.board, &lines, me, opp);
@@ -125,7 +113,6 @@ impl Game {
         None
     }
 
-    // Annule le dernier coup. Renvoie false s'il n'y a rien à annuler.
     pub fn undo(&mut self) -> bool {
         let Some(mv) = self.history.pop() else {
             return false;
